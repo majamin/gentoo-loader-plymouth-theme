@@ -1,0 +1,121 @@
+# Gentoo Loader boot splash
+
+# ---- background ----
+Window.SetBackgroundTopColor(0.04, 0.03, 0.07);
+Window.SetBackgroundBottomColor(0.04, 0.03, 0.07);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+
+# ---- logo ----
+logo_base = Image("logo-base.png");
+logo_glow = Image("logo-glow.png");
+
+logo_w = logo_base.GetWidth();
+logo_h = logo_base.GetHeight();
+logo_x = screen_w / 2 - logo_w / 2;
+logo_y = screen_h / 2 - logo_h / 2 - 40;
+
+base_sprite = Sprite(logo_base);
+base_sprite.SetX(logo_x);
+base_sprite.SetY(logo_y);
+base_sprite.SetZ(0);
+
+glow_sprite = Sprite(logo_glow);
+glow_sprite.SetX(logo_x);
+glow_sprite.SetY(logo_y);
+glow_sprite.SetZ(1);
+glow_sprite.SetOpacity(0); # animation will adjust this value (see on_refresh)
+
+# ---- progress bar geometry ----
+bar_w = 280;
+bar_h = 4;
+bar_x = screen_w / 2 - bar_w / 2;
+bar_y = logo_y + logo_h + 48;
+
+track_sprite = Sprite(Image("bar-track.png").Scale(bar_w, bar_h));
+track_sprite.SetX(bar_x);
+track_sprite.SetY(bar_y);
+track_sprite.SetZ(0);
+
+fill_pixel = Image("bar-fill.png");
+fill_sprite = Sprite();
+fill_sprite.SetX(bar_x);
+fill_sprite.SetY(bar_y);
+fill_sprite.SetZ(1);
+
+# ---- glow + bar fill ----
+# Use timer for progress bar
+counter = 0;
+fill_ticks = 0;
+target_ticks = 250;   # ~5s at ~50 Hz refresh;
+seen_password = 0;
+unlocked = 0;
+
+fun on_refresh() {
+    counter = counter + 1;
+    glow_sprite.SetOpacity(0.5 - 0.5 * Math.Sin(counter * 0.05));
+
+    # Fallback: if no passphrase was ever requested, start filling anyway.
+    if (!unlocked && !seen_password && counter > 150)
+        unlocked = 1;
+
+    if (unlocked) {
+        fill_ticks = fill_ticks + 1;
+        f = fill_ticks / target_ticks;
+        if (f > 1) f = 1;
+        w = f * bar_w;
+        if (w < 1) w = 1;
+        fill_sprite.SetImage(fill_pixel.Scale(w, bar_h));
+    }
+}
+Plymouth.SetRefreshFunction(on_refresh);
+
+# ---- password prompt (LUKS) ----
+bullet_img = Image("bullet.png");
+bullet_w = bullet_img.GetWidth();
+bullet_gap = 6;
+
+prompt_sprite = Sprite();
+prompt_sprite.SetZ(3);
+
+# pre-create a pool of bullet sprites (hidden)
+max_bullets = 64;
+for (i = 0; i < max_bullets; i = i + 1) {
+    bullets[i] = Sprite();
+    bullets[i].SetZ(3);
+    bullets[i].SetOpacity(0);
+}
+
+fun on_password(prompt, n) {
+    seen_password = 1;
+    text = Image.Text(prompt, 0.85, 0.85, 0.92);
+    prompt_sprite.SetImage(text);
+    prompt_sprite.SetX(screen_w / 2 - text.GetWidth() / 2);
+    prompt_sprite.SetY(bar_y + 26);
+    prompt_sprite.SetOpacity(1);
+
+    row = n * (bullet_w + bullet_gap) - bullet_gap;
+    start = screen_w / 2 - row / 2;
+    for (i = 0; i < max_bullets; i = i + 1) {
+        if (i < n) {
+            bullets[i].SetImage(bullet_img);
+            bullets[i].SetX(start + i * (bullet_w + bullet_gap));
+            bullets[i].SetY(bar_y + 58);
+            bullets[i].SetOpacity(1);
+        } else {
+            bullets[i].SetOpacity(0);
+        }
+    }
+}
+Plymouth.SetDisplayPasswordFunction(on_password);
+
+# ---- return to normal ----
+fun on_normal() {
+    # start filling the bar from here
+    if (seen_password) unlocked = 1;
+    prompt_sprite.SetOpacity(0);
+    for (i = 0; i < max_bullets; i = i + 1)
+        bullets[i].SetOpacity(0);
+}
+Plymouth.SetDisplayNormalFunction(on_normal);

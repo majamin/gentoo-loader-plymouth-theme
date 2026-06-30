@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Gentoo Loader
+Description=Just a nice Gentoo-based plymouth loader
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/gentoo-loader
+ScriptFile=/usr/share/plymouth/themes/gentoo-loader/gentoo-loader.script
